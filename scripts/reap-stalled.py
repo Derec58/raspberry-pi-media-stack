@@ -59,14 +59,24 @@ def qbit_states():
         ts = json.loads(out.stdout)
     except Exception:
         return None
+    # num_seeds/num_leechs are CONNECTED counts and dip to 0 on a thin swarm even
+    # when copies exist; num_complete is the swarm's seed count from the tracker
+    # scrape. A 16.85 GB pack with 11 complete copies read 0 connected seeds and 0
+    # connected peers seconds after being added, which the connected counts alone
+    # would have called dead.
     return {t["name"]: (t.get("state"), t.get("num_seeds", 0), t.get("progress", 0.0),
-                        t.get("num_leechs", 0))
+                        t.get("num_leechs", 0), t.get("num_complete", 0))
             for t in ts}
 
 
 # Only these mean "qBittorrent is trying and getting nowhere". queuedDL means it
 # has not started yet, which is not a stall.
 DEAD_STATES = ("stalledDL", "metaDL", "missingFiles", "error")
+
+# A seedless swarm with peers gets this long to prove it can finish before being
+# treated as dead. Chosen from a real case: 98% complete, 49 peers, 0 seeds,
+# 2 days with no meaningful progress.
+STUCK_HOURS = 24.0
 
 
 def age_hours(added):
@@ -103,8 +113,8 @@ def main():
             hrs = age_hours(r.get("added"))
             if hrs < args.hours:
                 continue
-            st_, seeds, prog, peers = (qb or {}).get(r.get("title", ""),
-                                                     (None, None, None, None))
+            st_, seeds, prog, peers, swarm = (qb or {}).get(r.get("title", ""),
+                                                     (None, None, None, None, None))
             if qb is None:
                 # qBittorrent unreachable: fall back to the old heuristic but only
                 # for items far past the window, to avoid killing queued torrents.
@@ -117,11 +127,31 @@ def main():
             # alone forever. A stalled torrent with no seeds is dead wherever it
             # stopped. Peers are still checked, because a swarm with leechers but
             # no seeds can occasionally finish.
-            if st_ in DEAD_STATES and not seeds and not peers:
+            # No seeds and no peers means dead immediately, but only when the
+            # swarm itself has no complete copies either. Otherwise it is a live
+            # swarm we have simply not connected to yet, and STUCK_HOURS catches
+            # it later if it never gets going.
+            if st_ in DEAD_STATES and not seeds and not peers and not swarm:
                 dead.append((r, hrs, f"{st_} at {prog*100:.1f}%, no seeds or peers"))
+            # No seeds but peers present can occasionally finish, so that case waits.
+            # But a swarm with leechers and no seeds often lacks the final pieces
+            # entirely: one download sat at 98.0% for 2 days with 49 peers and an
+            # ETA of 100 days, and the peer check alone would have kept it forever.
+            # After STUCK_HOURS, treat seedless as dead regardless of peers.
+            elif st_ in DEAD_STATES and not seeds and hrs >= STUCK_HOURS:
+                dead.append((r, hrs, f"{st_} at {prog*100:.1f}%, 0 seeds for {hrs:.0f}h"))
 
         print(f"  {app}: {len(recs)} queued, {len(dead)} stalled >= {args.hours}h")
+        # A season pack carries one queue row per episode, all sharing a single
+        # downloadId. Removing the first row with removeFromClient=true takes the
+        # torrent and every other row with it, so deleting per row fired 30 times
+        # for one torrent and logged 29 spurious failures. Act once per download.
+        groups = {}
         for r, hrs, why in dead:
+            dl = r.get("downloadId") or f"queue:{r['id']}"
+            groups.setdefault(dl, []).append((r, hrs, why))
+        for members in groups.values():
+            r, hrs, why = members[0]
             title = ((r.get("movie") or r.get("series") or {}).get("title")
                      or r.get("title", "?"))
             print(f"      {hrs:5.1f}h  {title[:40]:<40} {why}")
@@ -131,12 +161,18 @@ def main():
                          f"/api/v3/queue/{r['id']}?removeFromClient=true&blocklist=true")
             if st not in (200, 202):
                 print(f"              remove failed [{st}]"); continue
-            # search again; the indexer seeder floor keeps the next pick alive
-            mid, sid = r.get("movieId"), r.get("seriesId")
+            # Search again, scoped to exactly what was lost. A SeriesSearch here
+            # once swept an entire 4-season anime and grabbed 23 unrequested
+            # episodes in Hi10 and BD HEVC, neither of which a browser can decode.
+            # Sonarr's own autoRedownloadFailed already covers the blocklisted
+            # release, so this only needs to cover the episodes in this download.
+            mid = r.get("movieId")
+            eids = sorted({m[0]["episodeId"] for m in members
+                           if m[0].get("episodeId")})
             if app == "radarr" and mid:
                 _post(app, {"name": "MoviesSearch", "movieIds": [mid]})
-            elif app == "sonarr" and sid:
-                _post(app, {"name": "SeriesSearch", "seriesId": sid})
+            elif app == "sonarr" and eids:
+                _post(app, {"name": "EpisodeSearch", "episodeIds": eids})
             total += 1
 
     if args.apply:
