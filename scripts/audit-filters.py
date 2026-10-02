@@ -142,6 +142,28 @@ for app, profs in (("radarr", ["Mobile 1080p"]), ("sonarr", ["Anime 1080p", "TV 
               "Bluray higher" if web < bd else None, "WEBDL higher")
         check(p.get("cutoff") == 1002, f"{app} {p['name']} cutoff=WEB 1080p", p.get("cutoff"), 1002)
 
+print("\n=== codec regexes must match space-separated names ===")
+# The patterns originally allowed only a dot or nothing between the letter and the
+# number, so "H 265" and "VC 1" bypassed every codec filter. That is how a VC-1
+# file entered the library. These titles must all be matched.
+import re as _re
+CODEC_TESTS = [("HEVC-x265",  "Movie 2010 1080p WEB-DL DDP5 1 H 265-FLUX", True),
+               ("HEVC-x265",  "Movie 2010 1080p WEB-DL DDP5 1 H 264-GRP", False),
+               ("VC1",        "Movie 2010 1080p BluRay VC 1 TrueHD",       True),
+               ("VC1",        "Vice 2018 1080p BluRay x264",               False),
+               ("HEVC-10bit", "Movie 1080p x265 10 bit",                   True)]
+for app in APPS:
+    byname = {c["name"]: c for c in get(app, "/api/v3/customformat")}
+    for fmt, title, want in CODEC_TESTS:
+        c = byname.get(fmt)
+        if not c:
+            check(False, f"{app} {fmt} exists", "missing", "present"); continue
+        rx = next((f["value"] for sp in c["specifications"]
+                   for f in sp["fields"] if f["name"] == "value"), "")
+        hit = bool(_re.search(rx, title))
+        check(hit == want, f"{app} {fmt} vs {title[:26]!r}",
+              "matched" if hit else "no match", "match" if want else "no match")
+
 print("\n=== Sonarr ignored terms must be word-bounded ===")
 # A bare "TS" is a case-insensitive SUBSTRING in Sonarr, so it matched "Jujutsu"
 # (J-u-j-u-TS-u) and rejected 151 of 189 releases for one episode. HDTS and
