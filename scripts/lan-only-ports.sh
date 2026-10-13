@@ -36,6 +36,14 @@ CHAIN="MEDIA_LAN_ONLY"
 # run in the host netns, not behind DOCKER-USER, and are handled separately.
 PORTS="8080,6767,8191,9696,7878,8989,5055,5000,13378,8084,8090,4567"
 
+# Ports of services defined outside docker-compose.yml (e.g. in a local,
+# untracked override) are appended from LAN_ONLY_EXTRA_PORTS in .env.
+ENV_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env"
+EXTRA_PORTS=$(grep -E '^LAN_ONLY_EXTRA_PORTS=' "$ENV_FILE" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)
+if [[ -n "$EXTRA_PORTS" ]]; then
+    PORTS="$PORTS,$EXTRA_PORTS"
+fi
+
 PRIVATE_NETS=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8)
 
 # ─── 1. (re)build the decision chain ──────────────────────────────────────
@@ -51,12 +59,13 @@ done
 iptables -A "$CHAIN" -j DROP
 
 # ─── 2. point DOCKER-USER at it exactly once ──────────────────────────────
-# Delete any existing jump first so repeated runs cannot stack duplicates.
-while iptables -C DOCKER-USER -p tcp -m conntrack --ctstate NEW \
-        -m multiport --dports "$PORTS" -j "$CHAIN" 2>/dev/null; do
-    iptables -D DOCKER-USER -p tcp -m conntrack --ctstate NEW \
-        -m multiport --dports "$PORTS" -j "$CHAIN"
-done
+# Delete every existing jump to the chain first, whatever port list it
+# carries, so repeated runs cannot stack duplicates and a changed PORTS list
+# does not leave the previous jump behind.
+while read -r rule; do
+    # shellcheck disable=SC2086  # rule is an iptables-S argument list
+    iptables ${rule/-A DOCKER-USER/-D DOCKER-USER}
+done < <(iptables -S DOCKER-USER | grep -- "-j $CHAIN\$" || true)
 
 iptables -I DOCKER-USER 1 -p tcp -m conntrack --ctstate NEW \
     -m multiport --dports "$PORTS" -j "$CHAIN"
