@@ -121,7 +121,7 @@ VideoCore decoder without device passthrough into a container.
 | **Nginx Proxy Manager** | Reverse proxy, TLS | 80, 443 | `jc21/nginx-proxy-manager:2.15.1` |
 | **Shelfmark** | Ebook automation | 8084 | `ghcr.io/calibrain/shelfmark-lite:1.3.9` |
 | **Mylar3** | Comic automation | 8090 | `lscr.io/linuxserver/mylar3:v0.10.0-ls262` |
-| **Kavita** | Ebook and comic reader | 5000 | `jvmilazz0/kavita:0.9.0.2` |
+| **Kavita** | Ebook and comic reader | 5000 | `jvmilazz0/kavita:0.9.1` |
 | **Audiobookshelf** | Audiobook and podcast server | 13378 | `ghcr.io/advplyr/audiobookshelf:latest` |
 
 **Pinned versus floating.** Gluetun, Seerr, Mylar3, Kavita, Shelfmark and Nginx

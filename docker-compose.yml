@@ -313,7 +313,7 @@ services:
   # (allows any e-reader app to connect if you get a device later).
   # Does NOT use PUID/PGID — manages permissions internally.
   kavita:
-    image: jvmilazz0/kavita:0.9.0.2
+    image: jvmilazz0/kavita:0.9.1
     container_name: kavita
     environment:
       - TZ=${TZ}
