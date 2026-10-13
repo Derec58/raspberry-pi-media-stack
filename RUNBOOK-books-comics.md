@@ -150,6 +150,40 @@ If Shelfmark ever needs to be reachable from outside the LAN, add an Nginx
 Proxy Manager host and a DuckDNS subdomain. See section 9 first, because the
 DuckDNS updater appears to be missing from this host.
 
+### Book requests (enabled 2026-10-12)
+
+Shelfmark doubles as a Seerr-style requester for ebooks and audiobooks. Comics
+have no equivalent: Mylar3 has no request front end.
+
+- **Logins.** Settings → Security → Authentication Method is **Local**. The
+  `admin` account downloads directly. Everyone else gets a **user**-role
+  account, created under Settings → Users.
+- **Request flow.** Settings → Users → Enable Requests is on, and Default
+  Ebook/Audiobook Mode is **Request Book**: a user asks for the *book* and
+  the admin picks the release when approving. With either mode left on
+  `download`, users bypass approval entirely, even though requests are
+  "enabled".
+- **Approving.** Pending requests appear in the Requests view for the admin.
+  Approval hands off to the normal Prowlarr → qBittorrent (category `books` /
+  `audiobooks`) → `/data/Books/{Author}/{Title}` path, and Kavita picks the
+  book up on its next library scan.
+- **Exposure.** LAN only. Port 8084 stays in `scripts/lan-only-ports.sh`, and
+  there is no NPM host for it.
+- **Notifications.** None are configured. Shelfmark notifies through Apprise
+  URLs, and this host has no MTA, so use a push service (ntfy, Pushover, or a
+  Discord webhook) if you want approval pings.
+- **Metadata provider is Hardcover.** If searches return nothing at all,
+  check the Shelfmark log for `Hardcover API key is invalid`. On 2026-10-12
+  the old JWT-style key was rejected with a 401, though it was valid until
+  2027. Hardcover now issues short keys: `hc_…`, 51 chars. Shelfmark 1.3.9's
+  **Test button wrongly rejects these** ("too short, expected 100+") because
+  of a hard-coded minimum. The check runs only in Test, so **Save** the key and
+  ignore Test. Paste it without `Bearer `. Open Library (no key) is the
+  fallback provider if Hardcover is ever down.
+- **API access.** `/api/settings/*` now requires a login, so scripted settings
+  changes need a session. Otherwise, edit `config/shelfmark/plugins/*.json`
+  with the container stopped.
+
 ---
 
 ## 6. Mylar3: monitored series and automatic downloads
@@ -1121,6 +1155,47 @@ Identifying a pin-up needs someone to look at the pages. Say so rather than
 guessing.
 
 ---
+
+## 6a. Manga: Suwayomi (added 2026-10-13)
+
+Suwayomi is Tachiyomi/Mihon as a server, at `http://<PI_LAN_IP>:4567`
+(LAN only). Add a series to the library in its web UI, and it downloads new
+chapters as CBZ into `/mnt/jellyfin/Manga`. Kavita's **Manga** library
+watches that folder. Mylar3 can't do this, because it only knows
+ComicVine.
+
+- **Sources.** Extensions come from the Keiyoushi index, set through
+  `EXTENSION_STORES` in `docker-compose.yml`. The UI value is overwritten on
+  every start, so change it there. MangaDex is installed; add others under
+  Browse → Extensions.
+- **VPN egress.** Suwayomi only offers a SOCKS proxy, and Gluetun serves
+  HTTP, so `JAVA_TOOL_OPTIONS` sets the JVM's `http(s).proxyHost` to
+  `gluetun:8888`. This was verified by sampling `/proc/net/tcp` in the
+  container during an extension fetch: every remote connection went to
+  gluetun:8888.
+- **KCEF must stay off** (`KCEF_ENABLED=false`). The embedded Chromium
+  ignores the JVM proxy properties. With it on, the same sampling showed
+  direct connections to Google from the real WAN IP.
+- **Download path** is `server.downloadsPath = "/manga"` in
+  `config/suwayomi/server.conf`. Edit it only with the container stopped.
+- **Login.** There's none by default (`server.authMode = NONE`). Set one under
+  Settings → Server in the web UI if others on the LAN shouldn't browse or
+  install sources.
+
+## 6b. Indexer routing in Prowlarr
+
+- **Sonarr, Radarr and Mylar3 only receive indexers tagged `arr`.** Their
+  Prowlarr application entries carry that tag. A newly added indexer reaches
+  none of them until you tag it.
+- **Shelfmark searches an explicit list** of Prowlarr indexer IDs
+  (`PROWLARR_INDEXERS` in `config/shelfmark/plugins/prowlarr_config.json`;
+  currently Nyaa, TPB, 1337x, Knaben, Uindex, Tokyo Toshokan). To include a new
+  book source, add its ID there with the container stopped. **Shelfmark fails
+  open:** an empty or malformed list means it searches *every* indexer.
+- **AudioBookBay** is enabled as a Shelfmark source (`audiobookbay.lu`).
+- **EBookBay** was not added. `ebb.la` serves a certificate for
+  `audiobookbay.lu`, and getting past that would mean disabling certificate
+  validation for all of Prowlarr.
 
 ## 7. Verified working at install time
 

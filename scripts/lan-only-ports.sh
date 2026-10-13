@@ -34,7 +34,7 @@ CHAIN="MEDIA_LAN_ONLY"
 
 # Web UIs published by docker-compose.yml. NPM (80/443/81) and Jellyfin (8096)
 # run in the host netns, not behind DOCKER-USER, and are handled separately.
-PORTS="8080,6767,8191,9696,7878,8989,5055,5000,13378,8084,8090"
+PORTS="8080,6767,8191,9696,7878,8989,5055,5000,13378,8084,8090,4567"
 
 PRIVATE_NETS=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8)
 

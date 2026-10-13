@@ -182,6 +182,47 @@ services:
   # ─────────────────────────────────────────────
   # SUBTITLE MANAGER
   # ─────────────────────────────────────────────
+  # MANGA DOWNLOADER — Suwayomi (Tachiyomi/Mihon as a server)
+  # Follow a series in its web UI and it downloads new chapters as CBZ into
+  # the folder Kavita's Manga library scans. Nothing else in the stack
+  # handles manga: Mylar3 is ComicVine-only, and Shelfmark is ebooks only.
+  #
+  # Suwayomi only offers a SOCKS proxy setting, and Gluetun only serves HTTP,
+  # so egress is forced through Gluetun with the JVM's standard proxy
+  # properties instead. OkHttp's default ProxySelector honours them, so every
+  # source request leaves via the VPN, same pattern as Shelfmark and Mylar3.
+  # Cloudflare-protected sources go to the existing Byparr.
+  #
+  # Runs as PUID:PGID so chapters land owned 112:122 like the rest of the
+  # library.
+  suwayomi:
+    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2422
+    container_name: suwayomi
+    user: "${PUID}:${PGID}"
+    environment:
+      - TZ=${TZ}
+      - DOWNLOAD_AS_CBZ=true
+      # KCEF is an embedded Chromium for WebView-based sources. It ignores the
+      # JVM proxy properties below and was seen calling Google directly from
+      # the real WAN IP, so it stays off; Byparr covers Cloudflare instead.
+      - KCEF_ENABLED=false
+      # community extension index (Keiyoushi, the successor to the Tachiyomi
+      # repo); set here because the UI value is overwritten on every start
+      - 'EXTENSION_STORES=["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"]'
+      - FLARESOLVERR_ENABLED=true
+      - FLARESOLVERR_URL=http://flaresolverr:8191
+      - JAVA_TOOL_OPTIONS=-Dhttp.proxyHost=gluetun -Dhttp.proxyPort=8888 -Dhttps.proxyHost=gluetun -Dhttps.proxyPort=8888 -Dhttp.nonProxyHosts=localhost|127.0.0.1|flaresolverr|kavita
+    volumes:
+      - ./config/suwayomi:/home/suwayomi/.local/share/Tachidesk
+      - /mnt/jellyfin/Manga:/manga
+    ports:
+      - 4567:4567
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
     container_name: bazarr
@@ -321,6 +362,7 @@ services:
       - /mnt/jellyfin/Books:/books
       - /mnt/jellyfin/Comics:/comics
       - /mnt/jellyfin/Magazines:/magazines
+      - /mnt/jellyfin/Manga:/manga
       - ./config/kavita:/kavita/config
     ports:
       - 5000:5000

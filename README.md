@@ -121,11 +121,12 @@ VideoCore decoder without device passthrough into a container.
 | **Nginx Proxy Manager** | Reverse proxy, TLS | 80, 443 | `jc21/nginx-proxy-manager:2.15.1` |
 | **Shelfmark** | Ebook automation | 8084 | `ghcr.io/calibrain/shelfmark-lite:1.3.9` |
 | **Mylar3** | Comic automation | 8090 | `lscr.io/linuxserver/mylar3:v0.10.0-ls262` |
-| **Kavita** | Ebook and comic reader | 5000 | `jvmilazz0/kavita:0.9.1` |
+| **Kavita** | Ebook, comic and manga reader | 5000 | `jvmilazz0/kavita:0.9.1` |
+| **Suwayomi** | Manga automation | 4567 | `ghcr.io/suwayomi/suwayomi-server:v2.4.2422` |
 | **Audiobookshelf** | Audiobook and podcast server | 13378 | `ghcr.io/advplyr/audiobookshelf:latest` |
 
-**Pinned versus floating.** Gluetun, Seerr, Mylar3, Kavita, Shelfmark and Nginx
-Proxy Manager are pinned to exact versions. Radarr, Sonarr, Prowlarr, Bazarr,
+**Pinned versus floating.** Gluetun, Seerr, Mylar3, Kavita, Shelfmark, Suwayomi and
+Nginx Proxy Manager are pinned to exact versions. Radarr, Sonarr, Prowlarr, Bazarr,
 qBittorrent, Byparr and Audiobookshelf float on `:latest`, so a rebuild is not
 reproducible to the version for those seven.
 
