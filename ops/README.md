@@ -19,6 +19,7 @@ After copying, run `sudo systemctl daemon-reload`, then enable the timers:
 sudo systemctl enable --now pi-backup.timer
 sudo systemctl enable --now media-stack-mount-guard.timer
 sudo systemctl enable --now media-stack-lan-only-ports.timer
+sudo systemctl enable --now media-stack-port-forward-guard.timer
 sudo systemctl enable --now media-stack-vpn-sync.service
 ```
 
@@ -33,6 +34,12 @@ sudo systemctl enable --now media-stack-vpn-sync.service
 - **media-stack-lan-only-ports** — re-applies the `DOCKER-USER` rules that
   restrict published web UIs to RFC1918 sources. Re-asserted periodically
   because a dockerd restart rebuilds `DOCKER-USER` and drops the jump.
+- **media-stack-port-forward-guard** — restarts gluetun, then qbittorrent, when
+  NAT-PMP port forwarding has reported port 0 for 3 minutes. gluetun never
+  retries port forwarding within a VPN session, so without this a reconnect
+  (the weekly backup reliably causes one) leaves torrents unreachable inbound
+  until someone notices. Heals are at least 15 minutes apart, and it stays out
+  of the way while `pi-backup` is running. Log: `logs/port-forward-guard.log`.
 - **media-stack-vpn-sync** — keeps qBittorrent bound to the current tun0 IP.
 
 ## Known gaps

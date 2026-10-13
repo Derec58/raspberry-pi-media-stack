@@ -1,0 +1,13 @@
+[Unit]
+Description=Periodically check gluetun port forwarding
+
+[Timer]
+# The script only acts after the port has been 0 for 3 minutes, so a 2-minute
+# poll bounds an outage to roughly 5 minutes plus the heal itself.
+OnBootSec=5min
+OnUnitActiveSec=2min
+AccuracySec=10s
+Unit=media-stack-port-forward-guard.service
+
+[Install]
+WantedBy=timers.target

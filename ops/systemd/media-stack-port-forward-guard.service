@@ -1,0 +1,9 @@
+[Unit]
+Description=Heal dead gluetun NAT-PMP port forwarding
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/home/korn/media-stack/scripts/check-port-forward.sh
