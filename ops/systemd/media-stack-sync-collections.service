@@ -1,0 +1,12 @@
+[Unit]
+Description=Build Jellyfin franchise collections from Radarr's TMDB collection data
+After=jellyfin.service docker.service
+Wants=jellyfin.service
+
+[Service]
+Type=oneshot
+User=root
+# Radarr monitors these TMDB collections and grabs new entries as they release, but
+# Jellyfin never adds them to the matching BoxSet on its own. Add-only, so items
+# placed in a collection by hand are kept.
+ExecStart=/usr/bin/python3 /home/korn/media-stack/scripts/sync-jellyfin-collections.py --apply

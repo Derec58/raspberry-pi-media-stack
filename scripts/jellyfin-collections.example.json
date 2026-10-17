@@ -1,0 +1,29 @@
+{
+  "_comment": "Copy to jellyfin-collections.json (gitignored). auto: TMDB collections from Radarr become Jellyfin collections when they have min_films on TMDB and min_owned in the library; rename maps a TMDB title to a display name (default strips ' Collection'). static: hand-defined collections from TMDB movie ids, TMDB collection ids (their owned members) and TVDB series ids; 'id' adopts an existing BoxSet. A TMDB collection used by a static entry is skipped by the auto pass.",
+  "auto": {
+    "min_films": 3,
+    "min_owned": 2,
+    "rename": {
+      "Before... Collection": "Before Trilogy"
+    }
+  },
+  "static": [
+    {
+      "name": "Studio Ghibli",
+      "movies": [
+        129,
+        128,
+        8392
+      ]
+    },
+    {
+      "name": "My Hero Academia",
+      "tmdb_collections": [
+        1189668
+      ],
+      "series": [
+        305074
+      ]
+    }
+  ]
+}

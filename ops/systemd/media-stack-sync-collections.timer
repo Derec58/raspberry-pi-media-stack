@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily sync of Jellyfin franchise collections
+
+[Timer]
+OnCalendar=*-*-* 05:30
+RandomizedDelaySec=10min
+Persistent=true
+Unit=media-stack-sync-collections.service
+
+[Install]
+WantedBy=timers.target
