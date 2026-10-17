@@ -1,11 +1,15 @@
 {
-  "_comment": "Copy to jellyfin-collections.json (gitignored). auto: TMDB collections from Radarr become Jellyfin collections when they have min_films on TMDB and min_owned in the library; rename maps a TMDB title to a display name (default strips ' Collection'). static: hand-defined collections from TMDB movie ids, TMDB collection ids (their owned members) and TVDB series ids; 'id' adopts an existing BoxSet. A TMDB collection used by a static entry is skipped by the auto pass.",
+  "_comment": "Copy to jellyfin-collections.json (gitignored). auto: a TMDB collection from Radarr becomes a Jellyfin collection when it has min_films on TMDB and min_owned in the library, when its id is in include, or (complete_pairs) when it is a two-film series owned in full; rename maps a TMDB title to a display name (default strips ' Collection'). static: hand-defined collections. Members come from movies (TMDB ids), tmdb_collections (owned members; claims the collection so auto skips it), umbrella (owned members, no claim), series (TVDB ids), studios and people (Jellyfin Studio / Director names), minus exclude (TMDB ids). 'id' adopts an existing BoxSet. image_from / thumb_from copy a poster or landscape image from a {movie}, {studio} or {person}.",
   "auto": {
     "min_films": 3,
     "min_owned": 2,
     "rename": {
       "Before... Collection": "Before Trilogy"
-    }
+    },
+    "include": [
+      2344
+    ],
+    "complete_pairs": true
   },
   "static": [
     {
@@ -14,7 +18,13 @@
         129,
         128,
         8392
-      ]
+      ],
+      "image_from": {
+        "movie": 129
+      },
+      "thumb_from": {
+        "studio": "Studio Ghibli"
+      }
     },
     {
       "name": "My Hero Academia",
@@ -24,6 +34,42 @@
       "series": [
         305074
       ]
+    },
+    {
+      "name": "Marvel Cinematic Universe",
+      "umbrella": [
+        86311
+      ],
+      "movies": [
+        986056
+      ],
+      "series": [
+        362392
+      ],
+      "image_from": {
+        "movie": 299534
+      }
+    },
+    {
+      "name": "DreamWorks Animation",
+      "studios": [
+        "DreamWorks Animation"
+      ],
+      "exclude": [
+        7443
+      ],
+      "image_from": {
+        "movie": 808
+      }
+    },
+    {
+      "name": "Christopher Nolan",
+      "people": [
+        "Christopher Nolan"
+      ],
+      "image_from": {
+        "person": "Christopher Nolan"
+      }
     }
   ]
 }
