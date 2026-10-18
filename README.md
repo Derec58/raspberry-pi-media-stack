@@ -259,7 +259,8 @@ directly, terminates TLS with Let's Encrypt, and reverse proxies to Jellyfin and
 Seerr. A dynamic DNS hostname provides a stable address; the updater runs on the
 router, not on the Pi.
 
-Only Jellyfin, Seerr and Kavita are reachable externally. Every automation service
+Only Jellyfin, Seerr, Kavita and a shared Suwayomi instance are reachable
+externally. Every automation service
 is LAN-only, enforced on a timer rather than trusted (see
 [Operations](#operations)).
 

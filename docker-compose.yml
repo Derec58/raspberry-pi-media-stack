@@ -183,8 +183,9 @@ services:
   # SUBTITLE MANAGER
   # ─────────────────────────────────────────────
   # MANGA DOWNLOADER — Suwayomi (Tachiyomi/Mihon as a server)
-  # Follow a series in its web UI and it downloads new chapters as CBZ into
-  # the folder Kavita's Manga library scans. Nothing else in the stack
+  # Private, LAN-only instance: follow a series in its web UI and it downloads
+  # new chapters as CBZ into the folder Kavita's Private library scans. A
+  # separate shared instance (local override) feeds the Manga library. Nothing else in the stack
   # handles manga: Mylar3 is ComicVine-only, and Shelfmark is ebooks only.
   #
   # Suwayomi only offers a SOCKS proxy setting, and Gluetun only serves HTTP,
@@ -214,7 +215,7 @@ services:
       - JAVA_TOOL_OPTIONS=-Dhttp.proxyHost=gluetun -Dhttp.proxyPort=8888 -Dhttps.proxyHost=gluetun -Dhttps.proxyPort=8888 -Dhttp.nonProxyHosts=localhost|127.0.0.1|flaresolverr|kavita
     volumes:
       - ./config/suwayomi:/home/suwayomi/.local/share/Tachidesk
-      - /mnt/jellyfin/Manga:/manga
+      - /mnt/jellyfin/.vault:/manga
     ports:
       - 4567:4567
     depends_on:
