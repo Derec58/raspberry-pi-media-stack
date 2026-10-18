@@ -14,7 +14,7 @@
 # Nothing here is meant to be reachable from the internet. Remote access is
 # Nginx Proxy Manager's job -- it terminates TLS on 80/443 and proxies the
 # services deliberately published over duckdns (Jellyfin, Jellyseerr/Seerr,
-# Kavita, a shared Suwayomi instance since 2026-10-17, and -- since
+# Kavita, a shared Suwayomi instance and Shelfmark since 2026-10-17/18, and -- since
 # 2026-09-16 -- qBittorrent behind an NPM access list).
 #
 # NOTE: an earlier version of this comment claimed qBittorrent "has no proxy

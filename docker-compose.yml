@@ -278,7 +278,12 @@ services:
       - NO_PROXY=localhost,127.0.0.1,gluetun,prowlarr,flaresolverr
     volumes:
       - ./config/shelfmark:/config
-      - /mnt/jellyfin:/data
+      # only what it writes or imports from: it is published through NPM, so
+      # it must not see the rest of the drive (separate mounts rule out
+      # hardlinks, so torrent imports are copied)
+      - /mnt/jellyfin/Books:/data/Books
+      - /mnt/jellyfin/Audiobooks:/data/Audiobooks
+      - /mnt/jellyfin/downloads:/data/downloads
     ports:
       - 8084:8084
     depends_on:
