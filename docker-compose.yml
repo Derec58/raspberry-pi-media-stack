@@ -19,7 +19,12 @@ services:
       - VPN_PORT_FORWARDING=on
       # push the forwarded port into qBittorrent (shares this netns) whenever it changes
       - VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c 'wget -O- --retry-connrefused --post-data "json={\"listen_port\":{{PORTS}}}" http://127.0.0.1:8080/api/v2/app/setPreferences 2>&1'
-      - DNS_KEEP_NAMESERVER=on
+      # off: Gluetun's own DNS server answers inside the netns and resolves
+      # over DoT through the tunnel. With 'on', qBittorrent and every client of
+      # the HTTP proxy resolved through Docker's 127.0.0.11, which forwards
+      # from the host namespace to the ISP resolver, leaking every tracker and
+      # indexer hostname on the real WAN IP (Gluetun warned about it at start).
+      - DNS_KEEP_NAMESERVER=off
       - BLOCK_MALICIOUS=off
       - BLOCK_SURVEILLANCE=off
       - FIREWALL_INPUT_PORTS=8080,8888
@@ -90,6 +95,16 @@ services:
       - NO_PROXY=localhost,127.0.0.1
     ports:
       - 8191:8191
+    # Overrides the image's healthcheck, which probes once 5s after start
+    # (before the app listens) and then only every 15 minutes. That left the
+    # container "starting" well past Compose's 5-minute --wait, so the backup's
+    # restart failed twice and only succeeded on the third attempt.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:8191/health"]
+      interval: 60s
+      timeout: 30s
+      start_period: 90s
+      retries: 3
     restart: unless-stopped
 
   # ─────────────────────────────────────────────
