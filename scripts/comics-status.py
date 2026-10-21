@@ -196,7 +196,7 @@ def main():
     for suffix, segments in plan:
         title = f"{prefix} {suffix}"
         header_shown = False
-        for cvid, ranges in segments:
+        for cvid, ranges, *_ in segments:
             if cvid.startswith(folder_prefix):
                 folder = cvid[len(folder_prefix):]
                 present = folder in kfolders
