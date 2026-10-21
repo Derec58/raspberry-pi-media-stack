@@ -7,14 +7,20 @@
 set -euo pipefail
 
 DEST=/mnt/backup
-COMPOSE=/home/korn/media-stack/docker-compose.yml
+STACK_DIR=/home/korn/media-stack
+
+# Run compose from the project directory, never with -f. An explicit -f stops
+# Compose from loading docker-compose.override.yml, so on 2026-10-18 the
+# restart recreated Kavita without its /vault mount and suwayomi-p (defined
+# only in the override) was never stopped, leaving its DB copied while live.
+compose() { (cd "$STACK_DIR" && docker compose "$@"); }
 
 mountpoint -q "$DEST" || { echo "ERROR: $DEST is not mounted, aborting"; exit 1; }
 mkdir -p "$DEST"/system "$DEST"/jellyfin
 
 echo "Stopping services for consistent backup..."
 systemctl stop jellyfin
-docker compose -f "$COMPOSE" stop
+compose stop
 
 # Bring the stack back, retrying on failure.
 #
@@ -33,7 +39,7 @@ docker compose -f "$COMPOSE" stop
 restart_stack() {
     local attempt
     for attempt in 1 2 3; do
-        if docker compose -f "$COMPOSE" up -d --wait --wait-timeout 300; then
+        if compose up -d --wait --wait-timeout 300; then
             echo "Stack restarted successfully (attempt $attempt)"
             return 0
         fi
@@ -42,7 +48,7 @@ restart_stack() {
     done
 
     echo "ERROR: stack failed to restart after 3 attempts. Not running:"
-    docker compose -f "$COMPOSE" ps -a --format '{{.Name}}\t{{.State}}' \
+    compose ps -a --format '{{.Name}}\t{{.State}}' \
         | grep -v 'running' || true
     return 1
 }
