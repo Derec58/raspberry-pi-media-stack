@@ -35,7 +35,7 @@ CHAIN="MEDIA_LAN_ONLY"
 
 # Web UIs published by docker-compose.yml. NPM (80/443/81) and Jellyfin (8096)
 # run in the host netns, not behind DOCKER-USER, and are handled separately.
-PORTS="8080,6767,8191,9696,7878,8989,5055,5000,13378,8084,8090,4567"
+PORTS="8080,6767,9696,7878,8989,5055,5000,13378,8084,8090,4567"
 
 # Ports of services defined outside docker-compose.yml (e.g. in a local,
 # untracked override) are appended from LAN_ONLY_EXTRA_PORTS in .env.
@@ -70,3 +70,33 @@ done < <(iptables -S DOCKER-USER | grep -- "-j $CHAIN\$" || true)
 
 iptables -I DOCKER-USER 1 -p tcp -m conntrack --ctstate NEW \
     -m multiport --dports "$PORTS" -j "$CHAIN"
+
+# ─── 3. IPv6: host-network listeners ──────────────────────────────────────
+# The Pi holds a global IPv6 address, and nothing above applies to IPv6.
+# Docker ports are published on 0.0.0.0 only (see docker-compose.yml), so
+# what is left on IPv6 are the host-network services: SSH, NPM's admin UI
+# and API, and Jellyfin. NPM's 80/443 stay open; DuckDNS has no AAAA record,
+# so nothing public points at them over IPv6 anyway. These ports are on
+# INPUT, not DOCKER-USER, because none of them is DNAT'd by Docker.
+CHAIN6="MEDIA_LAN_ONLY6"
+PORTS6="22,81,3000,8096"
+PRIVATE_NETS6=(::1/128 fe80::/10 fc00::/7)
+
+if ip6tables -n -L "$CHAIN6" >/dev/null 2>&1; then
+    ip6tables -F "$CHAIN6"
+else
+    ip6tables -N "$CHAIN6"
+fi
+
+for net in "${PRIVATE_NETS6[@]}"; do
+    ip6tables -A "$CHAIN6" -s "$net" -j RETURN
+done
+ip6tables -A "$CHAIN6" -j DROP
+
+while read -r rule; do
+    # shellcheck disable=SC2086  # rule is an ip6tables-S argument list
+    ip6tables ${rule/-A INPUT/-D INPUT}
+done < <(ip6tables -S INPUT | grep -- "-j $CHAIN6\$" || true)
+
+ip6tables -I INPUT 1 -p tcp -m conntrack --ctstate NEW \
+    -m multiport --dports "$PORTS6" -j "$CHAIN6"
