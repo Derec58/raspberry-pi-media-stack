@@ -6,5 +6,11 @@ After=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/pi-backup.sh
+# Runs however ExecStart ends, including a SIGTERM when the backup drive's
+# mount vanishes (RequiresMountsFor). Without it the stack stays stopped.
+ExecStopPost=/usr/local/sbin/pi-backup.sh --restart-only
+# restart_stack can take 3 x 300s waits plus sleeps; the default 90s stop
+# timeout would SIGKILL it partway through.
+TimeoutStopSec=20min
 Nice=10
 IOSchedulingClass=idle

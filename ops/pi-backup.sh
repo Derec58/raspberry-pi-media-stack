@@ -15,13 +15,6 @@ STACK_DIR=/home/korn/media-stack
 # only in the override) was never stopped, leaving its DB copied while live.
 compose() { (cd "$STACK_DIR" && docker compose "$@"); }
 
-mountpoint -q "$DEST" || { echo "ERROR: $DEST is not mounted, aborting"; exit 1; }
-mkdir -p "$DEST"/system "$DEST"/jellyfin
-
-echo "Stopping services for consistent backup..."
-systemctl stop jellyfin
-compose stop
-
 # Bring the stack back, retrying on failure.
 #
 # A plain `up -d --wait || true` is not enough. Compose treats a dependency
@@ -52,6 +45,25 @@ restart_stack() {
         | grep -v 'running' || true
     return 1
 }
+
+# The EXIT trap below dies along with the script, so it cannot cover a
+# SIGTERM. On 2026-11-29 the backup drive dropped off USB mid-rsync; systemd
+# (RequiresMountsFor) then SIGTERMed this service halfway through the trap's
+# `compose up`, and qbittorrent/mylar3/shelfmark/suwayomi stayed down all
+# day. The unit's ExecStopPost runs this mode, which happens however the
+# service ends.
+if [[ "${1:-}" == "--restart-only" ]]; then
+    restart_stack || true
+    systemctl start jellyfin
+    exit 0
+fi
+
+mountpoint -q "$DEST" || { echo "ERROR: $DEST is not mounted, aborting"; exit 1; }
+mkdir -p "$DEST"/system "$DEST"/jellyfin
+
+echo "Stopping services for consistent backup..."
+systemctl stop jellyfin
+compose stop
 
 trap 'restart_stack || true; systemctl start jellyfin' EXIT
 
