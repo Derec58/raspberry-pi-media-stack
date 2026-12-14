@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily foreign-profile assignment
+
+[Timer]
+# A new request waits at most a day on the default profile, which already
+# prefers dual audio at grab time; this only adds the later dub upgrade.
+OnCalendar=*-*-* 04:40:00
+RandomizedDelaySec=10min
+Persistent=true
+Unit=media-stack-assign-profiles.service
+
+[Install]
+WantedBy=timers.target

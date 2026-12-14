@@ -1,0 +1,12 @@
+[Unit]
+Description=Check recent imports for English subs and original audio; replace failures
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+# Release filters only see the title. Beerus E04 was an unlabelled Japanese-subs-only
+# raw that scored 0 and "met cutoff". This probes the actual file and, after Bazarr's
+# 6h grace, pushes a better-scored subbed/dual release (one push per item per 24h).
+ExecStart=/usr/bin/python3 -I /home/korn/media-stack/scripts/verify-imports.py --apply

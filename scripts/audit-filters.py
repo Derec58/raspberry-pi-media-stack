@@ -40,20 +40,18 @@ SIZES = {
                "HDTV-1080p":    (4, 95, 110)},
 }
 
-# HDR at -10000 sits below minFormatScore (-1000), so it is an effective ban:
-# tone-mapping HDR->SDR is the most expensive transcode of all.
-SCORES = {
-    "radarr": {"Mobile 1080p": {
-        "AV1": -500, "Hi10P": -500, "HEVC-x265": -300, "HDR-or-DV": -10000,
-        "Lossless-Audio": -100, "Opus Audio": -50, "Multi-Subs": 100,
-        "Text-Subs-Likely": 150, "English Audio": 300, "Chinese Audio": 400,
-        "Dual Audio": 500, "3D-or-SBS": -10000, "Hardcoded-Subs": -10000, "Upscaled": -10000, "Multi-File-Bundle": -10000, "Foreign-Dub-Only": -10000, "Cam-Laundered": -10000, "Sample": -10000, "HEVC-10bit": -150, "Audio-Description": -10000, "Non-Latin-Title": -10000, "VC1": -10000}},
-    "sonarr": {n: {
-        "AV1": -500, "Hi10P": -500, "HEVC-x265": -300, "HDR-or-DV": -10000,
-        "Lossless-Audio": -100, "Opus Audio": -50, "Multi-Subs": 100,
-        "Text-Subs-Likely": 150, "English Audio": 300, "Chinese Audio": 400,
-        "Dual Audio": 500, "3D-or-SBS": -10000, "Hardcoded-Subs": -10000, "Upscaled": -10000, "Multi-File-Bundle": -10000, "Foreign-Dub-Only": -10000, "Cam-Laundered": -10000, "Sample": -10000, "HEVC-10bit": -150, "Audio-Description": -10000, "Non-Latin-Title": -10000, "VC1": -10000} for n in ("Anime 1080p", "TV 1080p")},
-}
+# Scores come from filter_policy.py (policy v2, promoted 2026-11-08), so the audit
+# and the apply script can never disagree. HDR and other hard rejects sit at -10000,
+# below minFormatScore (-5000), so they are an effective ban.
+sys.path.insert(0, "/home/korn/media-stack/scripts")
+from filter_policy import (V2_SCORES, V2_MIN_FORMAT_SCORE, V2_CUTOFF_FORMAT_SCORE,  # noqa: E402
+                           FOREIGN_SCORES, FOREIGN_CUTOFF_FORMAT_SCORE, FOREIGN_TAG,
+                           scores_for)
+# Foreign 1080p: non-English originals, dual-audio cutoff so the dub is added later.
+PROFILES = {"radarr": ("Mobile 1080p", "Foreign 1080p"),
+            "sonarr": ("Anime 1080p", "TV 1080p", "Foreign 1080p")}
+SCORES = {app: {n: scores_for(n) for n in names}
+          for app, names in PROFILES.items()}
 
 # Remux anywhere is how a 35 Mbps file gets back in; 2160p cannot play at all.
 BANNED = {"Any": {"Remux-1080p", "Remux-2160p", "Bluray-2160p", "BR-DISK",
@@ -62,8 +60,9 @@ BANNED = {"Any": {"Remux-1080p", "Remux-2160p", "Bluray-2160p", "BR-DISK",
           "HD - 720p/1080p": {"Remux-1080p"},
           "Mobile 1080p": {"Remux-1080p", "Remux-2160p", "Bluray-2160p"}}
 
-MEDIA = {"importExtraFiles": True, "extraFileExtensions": "srt,ass,ssa",
-         "recycleBin": "/data/.recyclebin"}
+# importExtraFiles is OFF since 2026-11-01: Bazarr is the only subtitle downloader.
+# Torrent-bundled .srt files collided with Bazarr's (".2.en.srt") and stacked.
+MEDIA = {"importExtraFiles": False, "recycleBin": "/data/.recyclebin"}
 
 fails = []
 
@@ -94,9 +93,14 @@ for app, profs in SCORES.items():
             check(False, f"{app} profile {pname}", "missing", "present"); continue
         got = {f["name"]: f["score"] for f in p.get("formatItems", [])}
         for fmt, sc in want.items():
-            check(got.get(fmt) == sc, f"{app} {pname} / {fmt}", got.get(fmt), sc)
-        check(p.get("minFormatScore") == -1000,
-              f"{app} {pname} / minFormatScore", p.get("minFormatScore"), -1000)
+            # a retired format (score 0) may simply not exist in this app
+            have = got.get(fmt, 0 if sc == 0 else None)
+            check(have == sc, f"{app} {pname} / {fmt}", have, sc)
+        check(p.get("minFormatScore") == V2_MIN_FORMAT_SCORE,
+              f"{app} {pname} / minFormatScore", p.get("minFormatScore"), V2_MIN_FORMAT_SCORE)
+        cut = FOREIGN_CUTOFF_FORMAT_SCORE if pname == "Foreign 1080p" else V2_CUTOFF_FORMAT_SCORE
+        check(p.get("cutoffFormatScore") == cut,
+              f"{app} {pname} / cutoffFormatScore", p.get("cutoffFormatScore"), cut)
 
 print("\n=== banned qualities ===")
 for p in get("radarr", "/api/v3/qualityprofile"):
@@ -117,30 +121,23 @@ for p in get("radarr", "/api/v3/qualityprofile"):
     bad = sorted(want & allowed)
     check(not bad, f"radarr {p['name']} bans remux/4K", bad or None, "none allowed")
 
-print("\n=== quality ordering (WEBDL above Bluray) ===")
-# BluRay rips carry PGS bitmap subs off the disc; WEB-DL carries text. On a box
-# that cannot burn in subtitles without stalling, text beats marginal bitrate.
-for app, profs in (("radarr", ["Mobile 1080p"]), ("sonarr", ["Anime 1080p", "TV 1080p"])):
+print("\n=== one HD quality group (WEB + Bluray, 720p + 1080p) ===")
+# Ranked separately, quality outranked every custom format: BD<->WEB churn on DAIMA,
+# and a 1080p English dub beat a 720p original. Grouped, they tie on quality and the
+# format score (language/subs first, Res-720p -300 after) decides.
+# HDTV is inside too: below the group, any 1080p "upgraded" it regardless of score.
+HD = {"WEBDL-720p", "WEBRip-720p", "Bluray-720p", "WEBDL-1080p", "WEBRip-1080p", "Bluray-1080p",
+      "HDTV-720p", "HDTV-1080p"}
+for app, names in PROFILES.items():
     for p in get(app, "/api/v3/qualityprofile"):
-        if p["name"] not in profs:
+        if p["name"] not in names:
             continue
-        order = []
-
-        def flat(items):
-            for i in items:
-                q = i.get("quality")
-                order.append(q["name"] if q else i.get("name", ""))
-                if not q:
-                    flat(i.get("items", []))
-        flat(p["items"])
-        try:
-            web = order.index("WEB 1080p")
-            bd = order.index("Bluray-1080p")
-        except ValueError:
-            check(False, f"{app} {p['name']} ordering", "quality missing", "present"); continue
-        check(web > bd, f"{app} {p['name']} WEBDL above Bluray",
-              "Bluray higher" if web < bd else None, "WEBDL higher")
-        check(p.get("cutoff") == 1002, f"{app} {p['name']} cutoff=WEB 1080p", p.get("cutoff"), 1002)
+        grp = next((i for i in p["items"] if i.get("name") == "HD"), None)
+        got = {q["quality"]["name"] for q in (grp or {}).get("items", []) if q.get("allowed")}
+        check(grp is not None and HD <= got, f"{app} {p['name']} HD group",
+              sorted(HD - got) or None, "720p/1080p WEB+Bluray+HDTV")
+        check(p.get("cutoff") == (grp or {}).get("id"), f"{app} {p['name']} cutoff=HD",
+              p.get("cutoff"), (grp or {}).get("id"))
 
 print("\n=== codec regexes must match space-separated names ===")
 # The patterns originally allowed only a dot or nothing between the letter and the
@@ -190,10 +187,52 @@ for app in APPS:
 print("\n=== indexer seeder floor ===")
 # minimumSeeders defaulted to 1 on all 16 indexers, so RSS and Seerr requests --
 # not just my scripts -- kept grabbing dead swarms that never started downloading.
+# 10 then over-corrected: titles whose only releases had 4-9 seeders never
+# downloaded at all. 3 rules out dead swarms; within a score tier the apps' log10
+# seeder buckets pick the healthiest one, provided indexer priorities are equal
+# (priority is compared BEFORE seeders).
 for app in APPS:
     for i in get(app, "/api/v3/indexer"):
         v = next((f.get("value") for f in i.get("fields", []) if f["name"] == "minimumSeeders"), None)
-        check(isinstance(v, int) and v >= 10, f"{app} {i['name'][:26]} minimumSeeders", v, ">= 10")
+        check(v == 3, f"{app} {i['name'][:26]} minimumSeeders", v, 3)
+        check(i.get("priority") == 25, f"{app} {i['name'][:26]} priority", i.get("priority"), 25)
+
+print("\n=== anime-only indexers scoped by tag ===")
+# Untagged, Nyaa served .exe fakes named like western scene releases for Avatar
+# and VisionQuest. Tagged, they only search anime series / JP-CN-KR-original films.
+ANIME_ONLY = ("Nyaa.si", "Tokyo Toshokan", "SubsPlease", "Anime Tosho", "Bangumi Moe")
+for app in APPS:
+    for i in get(app, "/api/v3/indexer"):
+        if i["name"].replace(" (Prowlarr)", "") in ANIME_ONLY:
+            check(bool(i.get("tags")), f"{app} {i['name'][:26]} tag-scoped", i.get("tags"), "non-empty")
+
+print("\n=== qBittorrent skips executables and archives ===")
+# The executable filter stopped .exe fakes at 0 bytes, but a .zip holding a 1.3 GB
+# 2.exe downloaded in full (Apothecary S03E06 via Knaben, 2026-11-04). There is no
+# unpacker in the stack, so an archive can never import anyway.
+# Ask qBit itself: the Web API returns the list one pattern per line. Setting it
+# comma-separated (2026-11-08) stored ONE pattern "*.exe, *.bat, ..." that matched
+# nothing, and a 980 MB VisionQuest .exe downloaded in full the next day.
+qb = json.loads(subprocess.run(["docker", "exec", "gluetun", "wget", "-qO-",
+                                "http://127.0.0.1:8080/api/v2/app/preferences"],
+                               capture_output=True, text=True).stdout or "{}")
+globs = {g.strip().lower() for g in (qb.get("excluded_file_names") or "").split("\n")}
+check(qb.get("excluded_file_names_enabled") is True, "qbit exclusion filter enabled")
+for g in ("*.exe", "*.scr", "*.lnk", "*.zip", "*.rar", "*.7z", "*.iso"):
+    check(g in globs, f"qbit excludes {g} (as its own pattern)", "missing", "present")
+
+print("\n=== foreign originals on Foreign 1080p ===")
+# The auto-tag marks every non-English original (Sonarr: non-anime only); the daily
+# assign timer moves tagged items onto the profile. Drift here means it isn't running.
+for app, ep in (("radarr", "movie"), ("sonarr", "series")):
+    rule = next((r for r in get(app, "/api/v3/autotagging") if r["name"] == f"auto: {FOREIGN_TAG}"), None)
+    check(rule is not None, f"{app} auto-tag rule auto: {FOREIGN_TAG}", None, "present")
+    tag = next((t["id"] for t in get(app, "/api/v3/tag") if t["label"] == FOREIGN_TAG), None)
+    fid = next((p["id"] for p in get(app, "/api/v3/qualityprofile") if p["name"] == "Foreign 1080p"), None)
+    # Tagged films whose file already has original + English audio are finished and
+    # sit on the standard profile, so only the reverse is checked here.
+    stray = [i["title"] for i in get(app, f"/api/v3/{ep}") if tag not in i["tags"] and i["qualityProfileId"] == fid]
+    check(not stray, f"{app} only foreign-tagged items on Foreign 1080p", stray[:5] or None, "none")
 
 print("\n=== media management ===")
 for app in APPS:

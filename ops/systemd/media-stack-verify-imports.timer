@@ -1,0 +1,14 @@
+[Unit]
+Description=Periodically verify recently imported media files
+
+[Timer]
+# Bazarr gets a 6h grace period before a subs failure is acted on, so a 30 min
+# poll only decides how quickly a replacement is pushed after that.
+OnBootSec=20min
+OnUnitActiveSec=30min
+AccuracySec=1min
+Persistent=true
+Unit=media-stack-verify-imports.service
+
+[Install]
+WantedBy=timers.target

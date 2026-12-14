@@ -1,0 +1,12 @@
+[Unit]
+Description=Move foreign-original movies and series onto the Foreign 1080p profile
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+# Seerr requests arrive on the default profile. Auto-tagging marks non-English
+# originals `foreign`; this moves them to Foreign 1080p, whose dual-audio cutoff
+# keeps searching until the English dub is added beside the original audio.
+ExecStart=/usr/bin/python3 -I /home/korn/media-stack/scripts/apply-filter-policy.py assign --apply
