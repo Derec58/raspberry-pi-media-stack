@@ -10,59 +10,40 @@ real time, 0.111x with subtitle burn-in. A transcode is not "slow", it is
 unplayable. Every rule below exists to keep files direct-playing.
 """
 import json, subprocess, sys, urllib.request, urllib.error
+from pathlib import Path
 
-APPS = {"radarr": 7878, "sonarr": 8989}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import PORTS, api_key  # noqa: E402
 
-
-def key(app):
-    return subprocess.run(
-        ["sudo", "grep", "-oP", "(?<=<ApiKey>)[^<]+",
-         f"/home/korn/media-stack/config/{app}/config.xml"],
-        capture_output=True, text=True).stdout.strip()
+APPS = ("radarr", "sonarr")
 
 
 def get(app, path):
-    r = urllib.request.Request(f"http://127.0.0.1:{APPS[app]}{path}",
-                               headers={"X-Api-Key": key(app)})
+    r = urllib.request.Request(f"http://127.0.0.1:{PORTS[app]}{path}",
+                               headers={"X-Api-Key": api_key(app)})
     with urllib.request.urlopen(r, timeout=60) as x:
         return json.loads(x.read().decode())
 
 
 # ---- expected state -------------------------------------------------------
-# (min, preferred, max) in MB/min. A 2h film is x120: 110 -> 13.0 GB / 14.7 Mbps.
-SIZES = {
-    "radarr": {"Bluray-1080p": (20, 95, 110),
-               "WEBDL-1080p":  (20, 95, 100),
-               "WEBRip-1080p": (20, 95, 100)},
-    "sonarr": {"Bluray-1080p":  (4, 95, 110),
-               "WEBDL-1080p":   (4, 95, 110),
-               "WEBRip-1080p":  (4, 95, 110),
-               "HDTV-1080p":    (4, 95, 110)},
-}
-
-# Scores come from filter_policy.py (policy v2, promoted 2026-11-08), so the audit
-# and the apply script can never disagree. HDR and other hard rejects sit at -10000,
-# below minFormatScore (-5000), so they are an effective ban.
-sys.path.insert(0, "/home/korn/media-stack/scripts")
-from filter_policy import (V2_SCORES, V2_MIN_FORMAT_SCORE, V2_CUTOFF_FORMAT_SCORE,  # noqa: E402
-                           FOREIGN_SCORES, FOREIGN_CUTOFF_FORMAT_SCORE, FOREIGN_TAG,
+# Everything comes from filter_policy.py, the same file apply-filter-policy.py
+# writes from, so the audit and the installer can never disagree. HDR and other
+# hard rejects sit at -10000, below minFormatScore (-5000): an effective ban.
+# Sizes are (min, preferred, max) in MB/min; a 2 h film is x120.
+from filter_policy import (V2_MIN_FORMAT_SCORE, V2_CUTOFF_FORMAT_SCORE,  # noqa: E402
+                           FOREIGN_CUTOFF_FORMAT_SCORE, FOREIGN_TAG, PROFILES, SIZES,
+                           MAX_MB_PER_MIN, MIN_SEEDERS, INDEXER_PRIORITY, ANIME_INDEXERS,
+                           QBIT_EXCLUDED, QBIT_URL, MEDIA_MANAGEMENT, BANNED_QUALITIES,
                            scores_for)
-# Foreign 1080p: non-English originals, dual-audio cutoff so the dub is added later.
-PROFILES = {"radarr": ("Mobile 1080p", "Foreign 1080p"),
-            "sonarr": ("Anime 1080p", "TV 1080p", "Foreign 1080p")}
 SCORES = {app: {n: scores_for(n) for n in names}
           for app, names in PROFILES.items()}
 
 # Remux anywhere is how a 35 Mbps file gets back in; 2160p cannot play at all.
-BANNED = {"Any": {"Remux-1080p", "Remux-2160p", "Bluray-2160p", "BR-DISK",
-                  "HDTV-2160p", "WEBDL-2160p", "WEBRip-2160p"},
-          "HD-1080p": {"Remux-1080p"},
-          "HD - 720p/1080p": {"Remux-1080p"},
-          "Mobile 1080p": {"Remux-1080p", "Remux-2160p", "Bluray-2160p"}}
+BANNED = BANNED_QUALITIES
 
 # importExtraFiles is OFF since 2026-11-01: Bazarr is the only subtitle downloader.
 # Torrent-bundled .srt files collided with Bazarr's (".2.en.srt") and stacked.
-MEDIA = {"importExtraFiles": False, "recycleBin": "/data/.recyclebin"}
+MEDIA = MEDIA_MANAGEMENT
 
 fails = []
 
@@ -173,7 +154,8 @@ for rp in get("sonarr", "/api/v3/releaseprofile"):
         check(not risky, f"sonarr ignored term {term!r} is word-bounded",
               "bare substring" if risky else None, "/\\bTERM\\b/ regex form")
 
-print("\n=== 1080p bitrate ceilings stay under 15 Mbps ===")
+CAP_MBPS = round(MAX_MB_PER_MIN * 8 / 60, 1)
+print(f"\n=== 1080p bitrate ceilings stay under {CAP_MBPS} Mbps (MAX_MB_PER_MIN) ===")
 for app in APPS:
     for q in get(app, "/api/v3/qualitydefinition"):
         n = q["quality"]["name"]
@@ -181,8 +163,8 @@ for app in APPS:
             continue
         mx = q.get("maxSize")
         mbps = (mx * 8 / 60) if mx else None
-        check(mbps is not None and mbps <= 15.0, f"{app} {n} bitrate cap",
-              f"{mbps:.1f} Mbps" if mbps else "UNCAPPED", "<= 15 Mbps")
+        check(mbps is not None and mbps <= CAP_MBPS + 0.05, f"{app} {n} bitrate cap",
+              f"{mbps:.1f} Mbps" if mbps else "UNCAPPED", f"<= {CAP_MBPS} Mbps")
 
 print("\n=== indexer seeder floor ===")
 # minimumSeeders defaulted to 1 on all 16 indexers, so RSS and Seerr requests --
@@ -194,13 +176,14 @@ print("\n=== indexer seeder floor ===")
 for app in APPS:
     for i in get(app, "/api/v3/indexer"):
         v = next((f.get("value") for f in i.get("fields", []) if f["name"] == "minimumSeeders"), None)
-        check(v == 3, f"{app} {i['name'][:26]} minimumSeeders", v, 3)
-        check(i.get("priority") == 25, f"{app} {i['name'][:26]} priority", i.get("priority"), 25)
+        check(v == MIN_SEEDERS, f"{app} {i['name'][:26]} minimumSeeders", v, MIN_SEEDERS)
+        check(i.get("priority") == INDEXER_PRIORITY, f"{app} {i['name'][:26]} priority",
+              i.get("priority"), INDEXER_PRIORITY)
 
 print("\n=== anime-only indexers scoped by tag ===")
 # Untagged, Nyaa served .exe fakes named like western scene releases for Avatar
 # and VisionQuest. Tagged, they only search anime series / JP-CN-KR-original films.
-ANIME_ONLY = ("Nyaa.si", "Tokyo Toshokan", "SubsPlease", "Anime Tosho", "Bangumi Moe")
+ANIME_ONLY = ANIME_INDEXERS
 for app in APPS:
     for i in get(app, "/api/v3/indexer"):
         if i["name"].replace(" (Prowlarr)", "") in ANIME_ONLY:
@@ -214,11 +197,11 @@ print("\n=== qBittorrent skips executables and archives ===")
 # comma-separated (2026-11-08) stored ONE pattern "*.exe, *.bat, ..." that matched
 # nothing, and a 980 MB VisionQuest .exe downloaded in full the next day.
 qb = json.loads(subprocess.run(["docker", "exec", "gluetun", "wget", "-qO-",
-                                "http://127.0.0.1:8080/api/v2/app/preferences"],
+                                f"{QBIT_URL}/api/v2/app/preferences"],
                                capture_output=True, text=True).stdout or "{}")
 globs = {g.strip().lower() for g in (qb.get("excluded_file_names") or "").split("\n")}
 check(qb.get("excluded_file_names_enabled") is True, "qbit exclusion filter enabled")
-for g in ("*.exe", "*.scr", "*.lnk", "*.zip", "*.rar", "*.7z", "*.iso"):
+for g in QBIT_EXCLUDED:
     check(g in globs, f"qbit excludes {g} (as its own pattern)", "missing", "present")
 
 print("\n=== foreign originals on Foreign 1080p ===")
