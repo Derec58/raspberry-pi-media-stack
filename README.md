@@ -338,9 +338,19 @@ in a browser, because the alternative is a transcode this hardware cannot perfor
 ### Quality profiles
 
 One profile per app: `Mobile 1080p` (Radarr), `Anime 1080p` and `TV 1080p`
-(Sonarr). WEB-DL ranks **above** BluRay, which is deliberate: disc rips carry
-bitmap subtitles, while WEB-DL carries text. On hardware that cannot burn in
-subtitles, a text track is worth more than the marginal bitrate.
+(Sonarr). WEB-DL, WEBRip and BluRay at 720p and 1080p share **one quality group**
+(`HD`). Ranked separately, quality outranked every custom format: WEB and BluRay
+kept "upgrading" each other, and a 1080p English dub beat a 720p original. Grouped,
+they tie on quality, so the format score decides: language and subtitles first,
+resolution second (`Res-720p` -300, so 1080p still wins among equals and 720p files
+remain upgradable). HDTV-720p/1080p are in the group too: below it, a file labelled
+HDTV (Chainsaw Man's dual-audio set, 2026-11-09) was "upgraded" by a -1300 German-dub
+AV1 pack, because a better quality wins whatever its score. Apply with
+`apply-filter-policy.py hdtv --apply`.
+
+The policy lives in `scripts/filter_policy.py`; `apply-filter-policy.py` writes it,
+`replay-filters.py` tests it against real release titles through the apps' own
+parser, and `audit-filters.py` checks the live config against it.
 
 ### Size ceilings
 
@@ -359,8 +369,13 @@ low-bitrate rips.
 
 ### Custom formats
 
-22 formats, scored. `minFormatScore` is -1000, so anything at -10000 is refused
-outright rather than merely deprioritised.
+`minFormatScore` is -5000, so anything at -10000 is refused outright while a stack
+of soft penalties (a raw HEVC release, say) is still a last-resort grab.
+`cutoffFormatScore` is 0: raws and dub-only files land below it and upgrade on
+their own when a better release appears.
+
+The audio order is: original + English dub, then original + English subs, then
+original alone, then English dub alone. Third-language dubs are refused.
 
 | Format | Score | Reason |
 |---|---|---|
@@ -368,57 +383,92 @@ outright rather than merely deprioritised.
 | `VC1` | -10000 | no browser decodes VC-1 |
 | `Hardcoded-Subs` | -10000 | subtitles burned into the picture, cannot be disabled |
 | `Multi-File-Bundle` | -10000 | one torrent, many videos, wrong file imported |
-| `Foreign-Dub-Only` | -10000 | no English audio |
+| `Foreign-Dub-Only-v2` | -10000 | a third-language dub with neither the original nor English audio |
 | `Non-Latin-Title` | -10000 | foreign-language edition |
 | `Cam-Laundered` | -10000 | cam rip relabelled as WEB |
 | `Upscaled` | -10000 | fake 1080p from a 720p source |
 | `Sample` | -10000 | a 90 second clip imported as the feature |
 | `Audio-Description` | -10000 | narrated for accessibility, a different product |
 | `3D-or-SBS` | -10000 | side-by-side 3D plays as two squished images |
+| `Dub-Only` | -800 | English dub with no original audio: last resort |
+| `Raw-Release`, `JPN-Unsubbed`, `ToonsHub-Unsubbed` | -750 | raws with no English subs |
 | `AV1`, `Hi10P` | -500 | almost nothing decodes these |
 | `HEVC-x265` | -300 | browsers cannot decode it, but allowed as a fallback |
+| `Res-720p` | -300 | 1080p wins among otherwise equal releases |
 | `HEVC-10bit` | -150 | stacks with the above to -450 |
-| `Lossless-Audio` | -100 | bulk with no benefit on a phone |
-| `Dual Audio` | +500 | original language plus English dub |
-| `Chinese Audio` | +400 | |
-| `English Audio` | +300 | |
-| `Text-Subs-Likely` | +150 | biases away from bitmap-only releases |
-| `Multi-Subs` | +100 | |
-| `Opus Audio` | -50 | |
+| `Dual-Audio-v2` | +500 | original language plus English dub |
+| `Eng-Sub-Evidence` | +250 | sub tags, trusted subbing groups, streaming WEB-DLs |
+| `Chinese Audio` | +100 | only when Chinese is the original language (Ne Zha etc.) |
+| `Dual-Wrong-Language` | -1000 | a dual pack of English plus a third language, without the original (`Ne Zha DUAL ENG ITA`) |
+| `Dual-Unverified` | -400 | a bare `DUAL`/`MULTi` naming no English: French scene MULTi is French + original, `DuaL-TURKO` is Turkish + original. Nets +100, below original + English subs |
+
+**Foreign originals.** Every non-English-original film, and every non-anime foreign
+series, is auto-tagged `foreign` and moved daily onto `Foreign 1080p`
+(`apply-filter-policy.py assign`) until its file actually carries the original
+audio and English; then it moves back to the standard profile, so a finished
+dual-audio file is never "upgraded" away. It has the same formats, with two differences:
+its cutoff is dual audio (500), so a file with the original audio + subs keeps
+upgrading until a release that adds the English dub appears; and HEVC costs less
+(-100 / -50), so a dual-audio HEVC release outranks an original-only x264 one. HEVC
+plays directly on the TV and phone apps; only browsers transcode it.
+
+Anime series (Sonarr tag `anime`) and JP/CN/KR-original films (Radarr tag
+`jp-cn-kr`), both applied by auto-tagging, get a **120-minute delay** that a release
+scoring 250 or more skips. Raws are usually posted before the subbed release, so
+the delay stops the first upload from winning by default.
 
 **HEVC is penalised, not banned.** At 1080p it transcodes at 1.4x, which is
 watchable, and dual-audio anime is predominantly HEVC. Banning it would cost the
 English dub on most anime. 4K HEVC is a different matter and 2160p is disallowed
 entirely.
 
-### Seeders
+### Seeders and indexers
 
-A minimum of **10 seeders** per indexer, set in **Prowlarr's app sync profile** so
-it is not overwritten downstream. Prowlarr manages 10 indexers; 8 sync through to
-Radarr, of which 7 are enabled (one is disabled for repeated failures).
+A minimum of **3 seeders** per indexer, set in **Prowlarr's app sync profile** so it
+is not overwritten downstream. 10 blocked titles whose only releases had 4-9
+seeders; 3 still rules out dead swarms. Every indexer has the same priority (25),
+because the apps compare priority *before* seeders.
 
-Worth knowing how the apps actually rank releases, because it explains why a
-seeder minimum is necessary rather than a preference:
+How the apps rank releases:
 
 1. **Rejection first.** Quality not in profile, size outside limits, format score
-   below minimum, ignored terms, too few seeders. Rejected releases are never
-   ranked.
-2. **Then ordering:** quality position in the profile, then custom format score,
-   then protocol, and **seeders last**, only as a near-tiebreak.
+   below minimum, ignored terms, too few seeders.
+2. **Then ordering:** quality, custom format score, protocol, indexer priority, and
+   seeders last, in log10 buckets (1-3, 4-31, 32-316, 317+). With equal priorities
+   and coarse scores, the healthiest swarm wins within a tier.
 
-So seeders barely influence the choice unless everything above is equal. Without an
-explicit floor, a 6-seeder release beats a 73-seeder one on a marginally better
-format score, and then sits at 0 bytes indefinitely.
+Anime-only indexers (Nyaa, Tokyo Toshokan, SubsPlease, Anime Tosho, Bangumi Moe)
+are tag-scoped to anime series and JP/CN/KR films: untagged, Nyaa served `.exe`
+fakes named like western TV releases.
+
+### Fakes and malware
+
+- qBittorrent skips executables **and archives** (`*.zip`, `*.rar`, `*.7z`,
+  `*.iso`). A `.zip` holding a 1.3 GB `.exe` came through Knaben in 2026-11, and
+  there is no unpacker, so an archive can never import anyway. The Web API takes
+  the list **one pattern per line**; sent comma-separated, it stores a single pattern
+  that matches nothing (the filter was silently off 11-08 to 11-10, and a 980 MB
+  `.exe` downloaded). `audit-filters.py` asks qBit for the list and checks each glob.
+- Release titles ending in `.exe` or an archive extension are ignored in both apps.
+- `reap-stalled.py --unimportable` (every 30 min) removes and blocklists finished
+  downloads the app refuses to import (no eligible files, unsupported extension,
+  or an executable inside), then searches again.
 
 ### Subtitles
 
-Bazarr holds an English language profile on every film and series and fetches what
-releases do not carry. `extract-subs.py` additionally pulls embedded English tracks
-out to `.srt` sidecars, so a text track exists on disk and Jellyfin never needs to
-burn one in.
+One owner per job, so nothing stacks or duplicates:
 
-A subtlety: a language profile must be **assigned per item**, not merely defined.
-Defining the profile and enabling a default only affects newly added items.
+| Job | Owner |
+|---|---|
+| Download missing English subs | Bazarr only (OpenSubtitles.com, Podnapisi, YIFY, TVsubtitles, Anime Tosho, Subdl) |
+| Embedded ASS to SRT sidecar (avoids burn-in) | `extract-subs.py`; skips files whose English track is already text |
+| Subs bundled in torrents | nobody: `importExtraFiles` is off |
+| Styling | Jellyfin Enhanced (web, desktop and phone apps); TV apps use their own settings |
+| Verification | `verify-imports.py`: probes each import for English text subs and original audio, and after Bazarr's 6 h grace pushes a better release |
+
+Bazarr ignores PGS/VobSub tracks (`ignore_pgs_subs`), because a bitmap track only
+plays by burning in. A language profile must be **assigned per item**, not merely
+defined. `dedupe-subs.py` finds sidecars that duplicate an embedded text track.
 
 ---
 
