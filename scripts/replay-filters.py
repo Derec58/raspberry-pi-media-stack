@@ -18,18 +18,18 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 
-sys.path.insert(0, "/home/korn/media-stack/scripts")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import PORTS, api_key  # noqa: E402
 from filter_policy import V2_SCORES, V2_MIN_FORMAT_SCORE, FOREIGN_SCORES, v2_score  # noqa: E402
 
-APPS = {"radarr": 7878, "sonarr": 8989}
+APPS = {app: PORTS[app] for app in ("radarr", "sonarr")}
 _keys = {}
 
 
 def key(app):
-    if app not in _keys:
-        with open(f"/home/korn/media-stack/config/{app}/config.xml") as f:
-            _keys[app] = f.read().split("<ApiKey>")[1].split("</ApiKey>")[0]
-    return _keys[app]
+    return api_key(app)
 
 
 def get(app, path, **params):

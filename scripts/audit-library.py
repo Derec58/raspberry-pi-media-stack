@@ -13,10 +13,14 @@ forces a transcode or silently shows the viewer the wrong track.
 Exit 0 always -- this is a report, not a gate. Run it from a timer and read it.
 """
 import json, os, subprocess, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import LIBRARIES  # noqa: E402
 from collections import Counter
 
 FFPROBE = "/usr/lib/jellyfin-ffmpeg/ffprobe"
-ROOTS = ["/mnt/jellyfin/Movies", "/mnt/jellyfin/Anime", "/mnt/jellyfin/TV Shows"]
+ROOTS = LIBRARIES
 CEILING_MBPS = 15.0            # 110 MB/min, the Radarr Bluray-1080p ceiling
 SIGNS = ("signs", "songs", "s&s")
 COMMENTARY = ("commentar", "director's", "filmmaker")

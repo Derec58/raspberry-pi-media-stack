@@ -35,12 +35,15 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import CONTAINER_ROOT, MEDIA_ROOT, PORTS, api_key  # noqa: E402
 
 FFPROBE = "/usr/lib/jellyfin-ffmpeg/ffprobe"
-HOST_ROOT = "/mnt/jellyfin"
-CONTAINER_ROOT = "/data"
+HOST_ROOT = MEDIA_ROOT
 STATE = os.path.expanduser("~/.local/state/media-stack/verify-imports.json")
-APPS = {"radarr": 7878, "sonarr": 8989}
+APPS = {app: PORTS[app] for app in ("radarr", "sonarr")}
 TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt"}
 EVIDENCE = {"Eng-Sub-Evidence", "Dual-Audio-v2"}
 
@@ -53,10 +56,7 @@ _keys = {}
 
 
 def key(app):
-    if app not in _keys:
-        with open(f"/home/korn/media-stack/config/{app}/config.xml") as f:
-            _keys[app] = f.read().split("<ApiKey>")[1].split("</ApiKey>")[0]
-    return _keys[app]
+    return api_key(app)
 
 
 def call(app, method, path, body=None, **params):

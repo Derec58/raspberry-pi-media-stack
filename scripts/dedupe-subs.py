@@ -34,12 +34,15 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import CONTAINER_ROOT, LIBRARIES, MEDIA_ROOT  # noqa: E402,F401
 
 FFPROBE = "/usr/lib/jellyfin-ffmpeg/ffprobe"
 FFMPEG = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
-HOST_ROOT = "/mnt/jellyfin"
-CONTAINER_ROOT = "/data"
-ROOTS = ["/mnt/jellyfin/Movies", "/mnt/jellyfin/Anime", "/mnt/jellyfin/TV Shows"]
+HOST_ROOT = MEDIA_ROOT
+ROOTS = LIBRARIES
 VIDEO_EXT = (".mkv", ".mp4", ".m4v", ".avi")
 EMBED_TEXT = {"subrip", "srt", "mov_text", "webvtt"}
 WINDOW_S = 600

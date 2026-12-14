@@ -23,7 +23,7 @@
 set -euo pipefail
 
 COMPOSE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MEDIA_ROOT="/mnt/jellyfin"
+MEDIA_ROOT="${MEDIA_ROOT:-/mnt/jellyfin}"
 LOG="$COMPOSE_DIR/logs/mount-guard.log"
 
 mkdir -p "$(dirname "$LOG")"

@@ -15,10 +15,14 @@ mkvpropedit rewrites only the container header, so this is instant regardless of
 file size and involves no re-encode. Dry run by default.
 """
 import argparse, json, os, subprocess, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import LIBRARIES  # noqa: E402
 
 FFPROBE = "/usr/lib/jellyfin-ffmpeg/ffprobe"
 MKVPROPEDIT = "/usr/bin/mkvpropedit"
-ROOTS = ["/mnt/jellyfin/Movies", "/mnt/jellyfin/Anime", "/mnt/jellyfin/TV Shows"]
+ROOTS = LIBRARIES
 
 SIGNS = ("signs", "songs", "s&s", "signs/songs")
 COMMENTARY = ("commentar", "director's", "filmmaker")

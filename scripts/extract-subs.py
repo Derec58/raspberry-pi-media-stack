@@ -53,11 +53,15 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import LIBRARIES, MEDIA_ROOT  # noqa: E402
 
 FFPROBE = "/usr/lib/jellyfin-ffmpeg/ffprobe"
 FFMPEG = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
-ANIME_ROOT = "/mnt/jellyfin/Anime"
-DEFAULT_ROOTS = ["/mnt/jellyfin/Movies", "/mnt/jellyfin/Anime", "/mnt/jellyfin/TV Shows"]
+ANIME_ROOT = f"{MEDIA_ROOT}/Anime"
+DEFAULT_ROOTS = LIBRARIES
 VIDEO_EXT = (".mkv", ".mp4", ".m4v")
 
 # Library files must be owned by the *arr runtime uid or imports break later.

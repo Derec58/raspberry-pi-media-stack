@@ -15,17 +15,18 @@ Dry run by default.
 import argparse, sys
 from datetime import datetime, timezone
 
-sys.path.insert(0, "/home/korn/media-stack/scripts")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stack_env import PORTS, api_key  # noqa: E402
 
 import json, subprocess, urllib.request
 
-APPS = {"radarr": (7878, "v3"), "sonarr": (8989, "v3")}
+APPS = {"radarr": (PORTS["radarr"], "v3"), "sonarr": (PORTS["sonarr"], "v3")}
 
 
 def key(app):
-    return subprocess.run(["sudo", "grep", "-oP", "(?<=<ApiKey>)[^<]+",
-        f"/home/korn/media-stack/config/{app}/config.xml"],
-        capture_output=True, text=True).stdout.strip()
+    return api_key(app)
 
 
 def call(app, method, path, timeout=90):
