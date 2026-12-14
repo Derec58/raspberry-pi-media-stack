@@ -296,7 +296,7 @@ PROFILES = {"radarr": ("Mobile 1080p", "Foreign 1080p"),
 #     MAX_MB_PER_MIN    2 h 1080p film    bitrate
 #          60             ~7 GB           8 Mbps
 #         110            ~13 GB          14.7 Mbps   (default; direct-plays on a Pi 5)
-#         200            ~24 GB          26.7 Mbps
+#         200            ~23 GB          26.7 Mbps
 #
 # A 50 GB 1080p file is a Remux (~55 Mbps); Remux and 2160p are not in any profile,
 # so they are refused whatever this is set to.
