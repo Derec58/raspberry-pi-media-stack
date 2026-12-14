@@ -64,6 +64,7 @@ VIDEO_EXT = (".mkv", ".mp4", ".m4v")
 PUID, PGID = 112, 122
 
 TEXT_CODECS = {"ass", "ssa", "subrip", "srt", "mov_text", "webvtt"}
+NATIVE_TEXT = {"subrip", "srt", "mov_text", "webvtt"}
 BITMAP_CODECS = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 
 # Higher is better. A track with no title at all is fine -- it is usually the only one.
@@ -227,6 +228,13 @@ def process(video, apply_changes):
     if track is None:
         codecs = ",".join(sorted({(s.get("codec_name") or "?") for s in streams}))
         return ("skip", f"no usable English text track ({codecs})", None)
+
+    # An embedded SRT/mov_text/webvtt track already reaches every client as text.
+    # Extracting it only creates a twin that Jellyfin lists as a second "English"
+    # track, and switching between the two draws both on screen (VisionQuest). Only
+    # ASS/SSA needs converting, because Jellyfin burns those in.
+    if (track.get("codec_name") or "").lower() in NATIVE_TEXT:
+        return ("skip", f"embedded {track.get('codec_name')} plays as text already", None)
 
     title = (track.get("tags") or {}).get("title") or "<untitled>"
     desc = f"idx {track['index']} {track.get('codec_name')} \"{title[:34]}\""
