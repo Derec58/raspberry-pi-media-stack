@@ -79,6 +79,26 @@ DEAD_STATES = ("stalledDL", "metaDL", "missingFiles", "error")
 STUCK_HOURS = 24.0
 
 
+# A finished download the app refuses to import. Fakes land here: an .exe torrent
+# completes at 0 bytes because qBittorrent's exclusion filter skips the file, and a
+# .zip completes in full. Neither ever imports or fails, so the episode sat missing
+# for days (Apothecary S03E06, VisionQuest E08, Georgie S03E05, 2026-11-04/05).
+# "Found executable file": the torrent IS the .exe (VisionQuest S01E08, 2026-11-09).
+UNIMPORTABLE = ("No files found are eligible for import", "unsupported extension",
+                "Found executable file")
+
+
+def unimportable(r):
+    if r.get("trackedDownloadState") != "importPending":
+        return None
+    for m in r.get("statusMessages") or []:
+        for text in [m.get("title") or ""] + list(m.get("messages") or []):
+            for u in UNIMPORTABLE:
+                if u in text:
+                    return u
+    return None
+
+
 def age_hours(added):
     if not added:
         return 0.0
@@ -93,6 +113,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="actually remove (default: dry run)")
     ap.add_argument("--hours", type=float, default=2.0, help="stall age before reaping")
+    ap.add_argument("--unimportable", action="store_true",
+                    help="also reap finished downloads the app refuses to import (fakes)")
     args = ap.parse_args()
 
     if not args.apply:
@@ -112,6 +134,10 @@ def main():
         for r in recs:
             hrs = age_hours(r.get("added"))
             if hrs < args.hours:
+                continue
+            bad = args.unimportable and unimportable(r)
+            if bad:
+                dead.append((r, hrs, f"unimportable: {bad}"))
                 continue
             st_, seeds, prog, peers, swarm = (qb or {}).get(r.get("title", ""),
                                                      (None, None, None, None, None))
@@ -141,7 +167,7 @@ def main():
             elif st_ in DEAD_STATES and not seeds and hrs >= STUCK_HOURS:
                 dead.append((r, hrs, f"{st_} at {prog*100:.1f}%, 0 seeds for {hrs:.0f}h"))
 
-        print(f"  {app}: {len(recs)} queued, {len(dead)} stalled >= {args.hours}h")
+        print(f"  {app}: {len(recs)} queued, {len(dead)} stalled or unimportable >= {args.hours}h")
         # A season pack carries one queue row per episode, all sharing a single
         # downloadId. Removing the first row with removeFromClient=true takes the
         # torrent and every other row with it, so deleting per row fired 30 times
